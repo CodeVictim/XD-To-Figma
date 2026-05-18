@@ -1,0 +1,19 @@
+{
+  "name": "xd-to-figma-converter",
+  "version": "1.0.0",
+  "description": "Convert Adobe XD files (.xd) to Figma — fully local, no server uploads, no cost",
+  "main": "dist/code.js",
+  "scripts": {
+    "build": "tsc && node build.js",
+    "watch": "tsc --watch"
+  },
+  "keywords": ["figma", "plugin", "adobe-xd", "converter", "migration"],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.90.0",
+    "@types/node": "^20.11.0",
+    "fflate": "^0.8.2",
+    "typescript": "^5.3.0"
+  }
+}

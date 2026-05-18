@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>XD to Figma Converter</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+      font-size: 12px;
+      background: var(--figma-color-bg, #1e1e1e);
+      color: var(--figma-color-text, #e5e5e5);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header {
+      padding: 12px 16px 8px;
+      border-bottom: 1px solid var(--figma-color-border, #333);
+      flex-shrink: 0;
+    }
+
+    .header h1 {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--figma-color-text, #e5e5e5);
+    }
+
+    .header p {
+      font-size: 11px;
+      color: var(--figma-color-text-secondary, #999);
+      margin-top: 2px;
+    }
+
+    .drop-zone {
+      margin: 12px 16px;
+      border: 2px dashed var(--figma-color-border, #444);
+      border-radius: 8px;
+      padding: 24px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      flex-shrink: 0;
+    }
+
+    .drop-zone:hover, .drop-zone.drag-over {
+      border-color: var(--figma-color-brand, #18a0fb);
+      background: rgba(24, 160, 251, 0.06);
+    }
+
+    .drop-zone.drag-over {
+      background: rgba(24, 160, 251, 0.1);
+    }
+
+    .drop-icon {
+      font-size: 28px;
+      margin-bottom: 8px;
+      display: block;
+    }
+
+    .drop-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--figma-color-text, #e5e5e5);
+      margin-bottom: 4px;
+    }
+
+    .drop-sublabel {
+      font-size: 11px;
+      color: var(--figma-color-text-secondary, #999);
+    }
+
+    .drop-sublabel a {
+      color: var(--figma-color-brand, #18a0fb);
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    #file-input {
+      display: none;
+    }
+
+    .log-container {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .log-header {
+      padding: 6px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--figma-color-text-secondary, #888);
+      border-bottom: 1px solid var(--figma-color-border, #333);
+      flex-shrink: 0;
+    }
+
+    #log {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 16px;
+      font-size: 11px;
+      line-height: 1.6;
+      font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+    }
+
+    .log-entry {
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      padding: 1px 0;
+    }
+
+    .log-entry.error { color: #ff6b6b; }
+    .log-entry.success { color: #51cf66; }
+    .log-entry.info { color: var(--figma-color-text-secondary, #aaa); }
+
+    .footer {
+      padding: 8px 16px;
+      border-top: 1px solid var(--figma-color-border, #333);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid var(--figma-color-border, #444);
+      border-top-color: var(--figma-color-brand, #18a0fb);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      display: none;
+      flex-shrink: 0;
+    }
+
+    .spinner.active { display: block; }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .status-text {
+      font-size: 11px;
+      color: var(--figma-color-text-secondary, #999);
+      flex: 1;
+    }
+
+    .btn {
+      padding: 5px 12px;
+      border-radius: 6px;
+      border: none;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: opacity 0.1s;
+    }
+
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--figma-color-brand, #18a0fb);
+      color: white;
+    }
+
+    .btn-secondary {
+      background: var(--figma-color-bg-secondary, #2c2c2c);
+      color: var(--figma-color-text, #e5e5e5);
+      border: 1px solid var(--figma-color-border, #444);
+    }
+
+    .progress-container {
+      padding: 0 16px 10px;
+      flex-shrink: 0;
+      display: none;
+    }
+
+    .progress-container.visible { display: block; }
+
+    .progress-track {
+      height: 4px;
+      background: var(--figma-color-bg-secondary, #2c2c2c);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--figma-color-brand, #18a0fb);
+      border-radius: 2px;
+      width: 0%;
+      transition: width 0.25s ease;
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 4px;
+      font-size: 10px;
+      color: var(--figma-color-text-secondary, #999);
+    }
+
+    .done-banner {
+      background: rgba(81, 207, 102, 0.12);
+      border: 1px solid rgba(81, 207, 102, 0.3);
+      border-radius: 6px;
+      padding: 8px 12px;
+      margin: 0 16px 8px;
+      font-size: 11px;
+      color: #51cf66;
+      display: none;
+      text-align: center;
+    }
+
+    .done-banner.visible { display: block; }
+
+    /* ── Font Mapping Panel ──────────────────────────── */
+    .font-map-panel {
+      display: none;
+      flex-direction: column;
+      margin: 0 16px 8px;
+      border: 1px solid var(--figma-color-border, #444);
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .font-map-panel.visible { display: flex; }
+
+    .font-map-header {
+      padding: 8px 12px;
+      background: rgba(255, 200, 60, 0.1);
+      border-bottom: 1px solid var(--figma-color-border, #444);
+      font-size: 11px;
+      font-weight: 600;
+      color: #fcc94d;
+    }
+
+    .font-map-header p {
+      font-weight: 400;
+      color: var(--figma-color-text-secondary, #aaa);
+      margin-top: 3px;
+    }
+
+    .font-map-rows {
+      max-height: 180px;
+      overflow-y: auto;
+      padding: 6px 0;
+    }
+
+    .font-map-row {
+      display: grid;
+      grid-template-columns: 1fr 16px 1fr 80px;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+    }
+
+    .font-map-row:not(:last-child) {
+      border-bottom: 1px solid var(--figma-color-border, #333);
+    }
+
+    .font-map-xd {
+      font-size: 11px;
+      font-family: 'SF Mono', 'Fira Mono', 'Consolas', monospace;
+      color: var(--figma-color-text, #e5e5e5);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .font-map-arrow {
+      text-align: center;
+      color: var(--figma-color-text-secondary, #888);
+      font-size: 11px;
+    }
+
+    .font-map-input {
+      background: var(--figma-color-bg-secondary, #2c2c2c);
+      border: 1px solid var(--figma-color-border, #444);
+      border-radius: 4px;
+      color: var(--figma-color-text, #e5e5e5);
+      font-size: 11px;
+      padding: 3px 6px;
+      width: 100%;
+    }
+
+    .font-map-input:focus {
+      outline: none;
+      border-color: var(--figma-color-brand, #18a0fb);
+    }
+
+    .font-map-style {
+      background: var(--figma-color-bg-secondary, #2c2c2c);
+      border: 1px solid var(--figma-color-border, #444);
+      border-radius: 4px;
+      color: var(--figma-color-text, #e5e5e5);
+      font-size: 11px;
+      padding: 3px 6px;
+      width: 100%;
+    }
+
+    .font-map-style:focus {
+      outline: none;
+      border-color: var(--figma-color-brand, #18a0fb);
+    }
+
+    .font-map-actions {
+      display: flex;
+      gap: 6px;
+      padding: 8px 12px;
+      border-top: 1px solid var(--figma-color-border, #333);
+      background: var(--figma-color-bg-secondary, #252525);
+      justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>XD → Figma Converter</h1>
+  <p>Drop an Adobe XD file to convert it — fully local, no uploads</p>
+</div>
+
+<div class="drop-zone" id="drop-zone">
+  <span class="drop-icon">📂</span>
+  <div class="drop-label">Drop your .xd file here</div>
+  <div class="drop-sublabel">or <a id="browse-link">click to browse</a></div>
+</div>
+
+<input type="file" id="file-input" accept=".xd">
+
+<div class="progress-container" id="progress-container">
+  <div class="progress-track">
+    <div class="progress-fill" id="progress-fill"></div>
+  </div>
+  <div class="progress-meta">
+    <span id="progress-label">Converting...</span>
+    <span id="progress-pct">0%</span>
+  </div>
+</div>
+
+<!-- Font Mapping Panel — shown when XD fonts are not installed in Figma -->
+<div class="font-map-panel" id="font-map-panel">
+  <div class="font-map-header">
+    ⚠️ Missing Fonts
+    <p>These fonts aren't installed in Figma. Assign a replacement, or install them and try again.</p>
+  </div>
+  <div class="font-map-rows" id="font-map-rows">
+    <!-- Rows injected by JS: .font-map-row per missing font -->
+  </div>
+  <div class="font-map-actions">
+    <button class="btn btn-secondary" id="font-inter-all-btn">Use Inter for All</button>
+    <button class="btn btn-primary" id="font-convert-btn">Convert →</button>
+  </div>
+</div>
+
+<div class="done-banner" id="done-banner">
+  ✅ Conversion complete! Check your Figma pages.
+</div>
+
+<div class="log-container">
+  <div class="log-header">Conversion Log</div>
+  <div id="log"></div>
+</div>
+
+<div class="footer">
+  <div class="spinner" id="spinner"></div>
+  <div class="status-text" id="status-text">Ready — drop a .xd file to begin</div>
+  <button class="btn btn-secondary" id="clear-btn">Clear</button>
+  <button class="btn btn-primary" id="close-btn">Close</button>
+</div>
+
+<script>
+// ============================================================
+// State
+// ============================================================
+let isConverting = false;
+let g_pendingXdData = null; // holds parsed XD data while font check is in progress
+
+// ============================================================
+// UI Elements
+// ============================================================
+const dropZone         = document.getElementById('drop-zone');
+const fileInput        = document.getElementById('file-input');
+const browseLink       = document.getElementById('browse-link');
+const logEl            = document.getElementById('log');
+const spinner          = document.getElementById('spinner');
+const statusText       = document.getElementById('status-text');
+const clearBtn         = document.getElementById('clear-btn');
+const closeBtn         = document.getElementById('close-btn');
+const doneBanner       = document.getElementById('done-banner');
+const progressContainer = document.getElementById('progress-container');
+const progressFill     = document.getElementById('progress-fill');
+const progressLabel    = document.getElementById('progress-label');
+const progressPct      = document.getElementById('progress-pct');
+const fontMapPanel     = document.getElementById('font-map-panel');
+const fontMapRows      = document.getElementById('font-map-rows');
+const fontInterAllBtn  = document.getElementById('font-inter-all-btn');
+const fontConvertBtn   = document.getElementById('font-convert-btn');
+
+// ============================================================
+// Drop Zone Events
+// ============================================================
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('drag-over');
+});
+
+dropZone.addEventListener('dragleave', () => {
+  dropZone.classList.remove('drag-over');
+});
+
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+browseLink.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('click', (e) => {
+  if (e.target !== browseLink) fileInput.click();
+});
+
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (file) handleFile(file);
+  fileInput.value = '';
+});
+
+// ============================================================
+// Button Events
+// ============================================================
+clearBtn.addEventListener('click', () => {
+  logEl.innerHTML = '';
+  doneBanner.classList.remove('visible');
+  fontMapPanel.classList.remove('visible');
+  progressContainer.classList.remove('visible');
+  progressFill.style.width = '0%';
+  isConverting = false;
+  g_pendingXdData = null;
+  setStatus('Ready — drop a .xd file to begin', false);
+});
+
+closeBtn.addEventListener('click', () => {
+  parent.postMessage({ pluginMessage: { type: 'cancel' } }, '*');
+});
+
+// ============================================================
+// Messages from Plugin Main Thread
+// ============================================================
+window.onmessage = (event) => {
+  const msg = event.data.pluginMessage;
+  if (!msg) return;
+
+  if (msg.type === 'progress') {
+    addLog(msg.message, 'info');
+
+  } else if (msg.type === 'font-check-result') {
+    // Main thread responded with which font families aren't installed in Figma
+    if (!msg.missing || msg.missing.length === 0) {
+      // All fonts available — start conversion immediately
+      startConversion({});
+    } else {
+      // Show font mapping UI
+      showFontMappingPanel(msg.missing);
+    }
+
+  } else if (msg.type === 'set-total') {
+    progressContainer.classList.add('visible');
+    progressFill.style.width = '0%';
+    progressLabel.textContent = `0 of ${msg.count} artboards`;
+    progressPct.textContent = '0%';
+
+  } else if (msg.type === 'artboard-progress') {
+    const pct = Math.round((msg.current / msg.total) * 100);
+    progressFill.style.width = pct + '%';
+    progressLabel.textContent = `${msg.current} of ${msg.total} artboards`;
+    progressPct.textContent = pct + '%';
+
+  } else if (msg.type === 'error') {
+    addLog('❌ ' + msg.message, 'error');
+    setStatus('Conversion failed — see log above', false);
+    isConverting = false;
+
+  } else if (msg.type === 'done') {
+    progressFill.style.width = '100%';
+    progressLabel.textContent = `${msg.artboardCount} of ${msg.artboardCount} artboards`;
+    progressPct.textContent = '100%';
+    addLog(`✅ Done! Converted ${msg.artboardCount} artboard(s).`, 'success');
+    setStatus(`Converted ${msg.artboardCount} artboard(s)`, false);
+    doneBanner.classList.add('visible');
+    isConverting = false;
+  }
+};
+
+// ============================================================
+// Font Mapping
+// ============================================================
+
+/** Walk XD node trees and collect all unique font family names. */
+function collectFontFamilies(artboards, resources) {
+  const families = new Set();
+  function walk(node) {
+    if (node && typeof node === 'object') {
+      if (node.style && node.style.font && node.style.font.family) {
+        families.add(node.style.font.family);
+      }
+      const children = node.children || (node.group && node.group.children) || [];
+      for (const c of children) walk(c);
+    }
+  }
+  for (const ab of (artboards || [])) {
+    for (const c of (ab.children || [])) walk(c);
+  }
+  for (const r of (resources || [])) walk(r);
+  return Array.from(families);
+}
+
+/** Render the font mapping panel for the given list of missing family names. */
+function showFontMappingPanel(missing) {
+  fontMapRows.innerHTML = '';
+  for (const family of missing) {
+    const row = document.createElement('div');
+    row.className = 'font-map-row';
+    row.dataset.xdFamily = family;
+
+    const label = document.createElement('div');
+    label.className = 'font-map-xd';
+    label.title = family;
+    label.textContent = family;
+
+    const arrow = document.createElement('div');
+    arrow.className = 'font-map-arrow';
+    arrow.textContent = '→';
+
+    const familyInput = document.createElement('input');
+    familyInput.type = 'text';
+    familyInput.className = 'font-map-input';
+    familyInput.placeholder = 'Figma font family';
+    familyInput.value = 'Inter';
+
+    const styleInput = document.createElement('input');
+    styleInput.type = 'text';
+    styleInput.className = 'font-map-style';
+    styleInput.placeholder = 'Style';
+    styleInput.value = 'Regular';
+
+    row.appendChild(label);
+    row.appendChild(arrow);
+    row.appendChild(familyInput);
+    row.appendChild(styleInput);
+    fontMapRows.appendChild(row);
+  }
+
+  fontMapPanel.classList.add('visible');
+  setStatus(`${missing.length} font(s) not installed — assign replacements below`, false);
+}
+
+/** Read the font map from the UI panel rows. */
+function readFontMap() {
+  const fontMap = {};
+  for (const row of fontMapRows.querySelectorAll('.font-map-row')) {
+    const xdFamily = row.dataset.xdFamily;
+    const inputs = row.querySelectorAll('input');
+    const family = (inputs[0].value || 'Inter').trim();
+    const style  = (inputs[1].value || 'Regular').trim();
+    fontMap[xdFamily] = { family, style };
+  }
+  return fontMap;
+}
+
+/** Send the XD data + fontMap to the main thread to start conversion. */
+function startConversion(fontMap) {
+  fontMapPanel.classList.remove('visible');
+  setStatus('Converting in Figma...', true);
+  parent.postMessage({ pluginMessage: { type: 'xd-parsed', data: g_pendingXdData, fontMap } }, '*');
+}
+
+fontInterAllBtn.addEventListener('click', () => {
+  startConversion({}); // empty fontMap → main thread uses Inter for all missing families
+});
+
+fontConvertBtn.addEventListener('click', () => {
+  startConversion(readFontMap());
+});
+
+// ============================================================
+// File Handler
+// ============================================================
+async function handleFile(file) {
+  if (isConverting) {
+    addLog('⚠️  Already converting — please wait.', 'error');
+    return;
+  }
+
+  if (!file.name.toLowerCase().endsWith('.xd')) {
+    addLog(`❌ Not a .xd file: "${file.name}"`, 'error');
+    return;
+  }
+
+  isConverting = true;
+  doneBanner.classList.remove('visible');
+  logEl.innerHTML = '';
+  setStatus(`Reading "${file.name}"...`, true);
+  addLog(`📂 File: ${file.name} (${formatBytes(file.size)})`, 'info');
+
+  try {
+    const buffer = await file.arrayBuffer();
+    const uint8 = new Uint8Array(buffer);
+
+    addLog('📦 Unzipping XD archive...', 'info');
+    const files = await unzipAsync(uint8);
+
+    addLog(`   Found ${Object.keys(files).length} entries in archive`, 'info');
+    setStatus('Parsing XD file...', true);
+
+    const data = await parseXD(file.name, files);
+
+    addLog(`✅ Parsed: ${data.artboards.length} artboard(s), ${data.images.length} image(s), ${data.resources ? data.resources.length : 0} master component(s)`, 'success');
+
+    // Collect all font families used in this file and check which are installed in Figma
+    const families = collectFontFamilies(data.artboards, data.resources);
+    addLog(`   Fonts used: ${families.length > 0 ? families.join(', ') : 'none'}`, 'info');
+
+    g_pendingXdData = data;
+    setStatus('Checking font availability...', true);
+    parent.postMessage({ pluginMessage: { type: 'check-fonts', families } }, '*');
+
+  } catch (err) {
+    addLog(`❌ Parse error: ${err.message || err}`, 'error');
+    setStatus('Failed — see log above', false);
+    isConverting = false;
+  }
+}
+
+// ============================================================
+// Native ZIP parser (no external dependencies)
+// Uses browser's built-in DecompressionStream for deflate entries
+// ============================================================
+async function unzipAsync(data) {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const len = data.length;
+  const files = {};
+
+  // --- Find End of Central Directory (EOCD) ---
+  // Search backwards from end; EOCD signature = 0x06054b50
+  let eocdOffset = -1;
+  for (let i = len - 22; i >= Math.max(0, len - 65558); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) { eocdOffset = i; break; }
+  }
+  if (eocdOffset === -1) throw new Error('Not a valid ZIP file (EOCD not found)');
+
+  const cdCount  = view.getUint16(eocdOffset + 10, true); // total entries
+  const cdOffset = view.getUint32(eocdOffset + 16, true); // central dir start
+
+  // --- Walk Central Directory ---
+  let pos = cdOffset;
+  for (let i = 0; i < cdCount; i++) {
+    if (view.getUint32(pos, true) !== 0x02014b50) break; // PK\x01\x02
+
+    const compression     = view.getUint16(pos + 10, true);
+    const compressedSize  = view.getUint32(pos + 20, true);
+    const fnLen           = view.getUint16(pos + 28, true);
+    const extraLen        = view.getUint16(pos + 30, true);
+    const commentLen      = view.getUint16(pos + 32, true);
+    const localOffset     = view.getUint32(pos + 42, true);
+
+    const filename = new TextDecoder().decode(data.slice(pos + 46, pos + 46 + fnLen));
+    pos += 46 + fnLen + extraLen + commentLen;
+
+    // Skip directories
+    if (filename.endsWith('/')) continue;
+
+    // --- Jump to Local File Header to find actual data start ---
+    if (view.getUint32(localOffset, true) !== 0x04034b50) continue; // PK\x03\x04
+    const lhFnLen    = view.getUint16(localOffset + 26, true);
+    const lhExtraLen = view.getUint16(localOffset + 28, true);
+    const dataStart  = localOffset + 30 + lhFnLen + lhExtraLen;
+
+    const compressed = data.slice(dataStart, dataStart + compressedSize);
+
+    if (compression === 0) {
+      // Store — no compression
+      files[filename] = compressed;
+    } else if (compression === 8) {
+      // Deflate — decompress with native browser API
+      files[filename] = await inflateRaw(compressed);
+    } else {
+      addLog(`   ⚠️ Skipping "${filename}" (compression ${compression} unsupported)`, 'error');
+    }
+  }
+
+  return files;
+}
+
+// Decompress raw DEFLATE bytes using browser's DecompressionStream
+async function inflateRaw(data) {
+  const ds     = new DecompressionStream('deflate-raw');
+  const writer = ds.writable.getWriter();
+  const reader = ds.readable.getReader();
+
+  writer.write(data);
+  writer.close();
+
+  const chunks = [];
+  let totalLen = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    totalLen += value.length;
+  }
+
+  const result = new Uint8Array(totalLen);
+  let offset = 0;
+  for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+  return result;
+}
+
+// ============================================================
+// XD Parser
+// ============================================================
+async function parseXD(fileName, files) {
+  // ── Parse manifest ───────────────────────────────────────
+  const manifestEntry = files['manifest'];
+  if (!manifestEntry) throw new Error('No "manifest" file found in XD archive. File may be corrupted.');
+
+  const manifest = JSON.parse(new TextDecoder().decode(manifestEntry));
+
+  // ── Parse master components (resources) ──────────────────
+  let resources = null;
+  const resourcesPath = 'resources/graphics/graphicContent.agc';
+  if (files[resourcesPath]) {
+    try {
+      const resourcesDoc = JSON.parse(new TextDecoder().decode(files[resourcesPath]));
+      // Resources file uses the same structure as artboard files:
+      // children[0].artboard.children contains the actual symbol nodes
+      const resourcesStub = resourcesDoc.children && resourcesDoc.children[0];
+      const resourcesData = resourcesStub && (resourcesStub.artboard || resourcesStub);
+      resources = (resourcesData && resourcesData.children) || resourcesDoc.children || [];
+    } catch (e) {
+      addLog(`   ⚠️  Could not parse resources: ${e.message}`, 'error');
+    }
+  }
+
+  // ── Locate artboard entries in manifest ───────────────────
+  // XD manifest structure:
+  //   manifest.children = top-level folders: [{id:"artwork", children:[...]}, ...]
+  //   The actual artboards live inside the "artwork" folder's children.
+  //   Each artboard entry has an id (UUID), name, and optional dimension hints.
+  let artboardEntries = [];
+  const artworkFolder = (manifest.children || []).find(c => c.id === 'artwork' || c.path === 'artwork');
+  if (artworkFolder && artworkFolder.children && artworkFolder.children.length > 0) {
+    artboardEntries = artworkFolder.children;
+    addLog(`   Found ${artboardEntries.length} artboard(s) in "artwork" folder`, 'info');
+  } else {
+    // Fallback: some older XD versions may put artboards directly in manifest.children
+    artboardEntries = (manifest.children || []).filter(c =>
+      c.id && c.id !== 'artwork' && c.id !== 'interactions' &&
+      c.id !== 'resources' && c.id !== 'sharing' && c.id !== 'pasteboard'
+    );
+  }
+
+  const artboards = [];
+
+  for (const entry of artboardEntries) {
+    const artboardId = entry.id;
+    const artboardName = entry.name || artboardId || 'Artboard';
+
+    // Skip the pasteboard pseudo-artboard
+    if (artboardName === 'pasteboard' || entry.path === 'artwork/pasteboard') continue;
+
+    // Try possible paths for the artboard content.
+    // XD manifests have a `path` field on each entry pointing to the actual folder
+    // (e.g. "artwork/artboard-{UUID}") which differs from the manifest id field.
+    // entry.path is relative to the artwork/ directory (e.g. "artboard-040da482-...")
+    // The actual ZIP path is "artwork/<entry.path>/graphics/graphicContent.agc"
+    const rawPath = entry.path || '';
+    const entryPath = rawPath
+      ? (rawPath.startsWith('artwork/') ? rawPath : `artwork/${rawPath}`)
+      : '';
+    const possiblePaths = [
+      entryPath ? `${entryPath}/graphics/graphicContent.agc` : null,
+      entryPath ? `${entryPath}/graphicContent.agc` : null,
+      `artwork/${artboardId}/graphics/graphicContent.agc`,
+      `artwork/artboard-${artboardId}/graphics/graphicContent.agc`,
+    ].filter(Boolean);
+
+    let artboardDoc = null;
+    for (const tryPath of possiblePaths) {
+      if (files[tryPath]) {
+        try {
+          artboardDoc = JSON.parse(new TextDecoder().decode(files[tryPath]));
+          break;
+        } catch (e) {
+          addLog(`   ⚠️  Could not parse artboard "${artboardName}": ${e.message}`, 'error');
+        }
+      }
+    }
+
+    if (!artboardDoc) {
+      addLog(`   ⚠️  Skipping "${artboardName}" — content not found (tried: ${possiblePaths.join(', ')})`, 'error');
+      continue;
+    }
+
+    // XD graphicContent.agc real structure (confirmed by parsing actual XD files):
+    //   artboardDoc.children[0]          = artboard stub node {type, id, meta, style, artboard}
+    //   artboardDoc.children[0].artboard = {children: [...design nodes...], meta, ref}
+    //   artboardDoc.children[0].style    = background fill color
+    //   artboardDoc.artboards            = {href: "/resources/..."} — just a JSON reference, NOT the data
+    //
+    // Design nodes are at: artboardDoc.children[0].artboard.children
+    const artboardStub = artboardDoc.children && artboardDoc.children[0];
+    const artboardData = artboardStub && artboardStub.artboard;
+    const children = (artboardData && artboardData.children) || [];
+
+    // Dimensions come from manifest entry's uxdesign#bounds
+    const bounds = entry['uxdesign#bounds'] || entry['uxdesign#viewport'] || {};
+    let width  = bounds.width  || (artboardStub && artboardStub.meta && artboardStub.meta.ux && artboardStub.meta.ux.viewportWidth)  || 375;
+    let height = bounds.height || (artboardStub && artboardStub.meta && artboardStub.meta.ux && artboardStub.meta.ux.viewportHeight) || 812;
+
+    // Background fill is on the artboard stub's style
+    const backgroundColor = (artboardStub && artboardStub.style && artboardStub.style.fill) ? artboardStub.style.fill : null;
+
+    // bounds.x/y = artboard's position on XD's global canvas.
+    // Children store positions in global canvas coords, so subtract this to get
+    // artboard-local coordinates (what Figma needs).
+    const artboardOffsetX = bounds.x || 0;
+    const artboardOffsetY = bounds.y || 0;
+
+    artboards.push({
+      id: artboardId,
+      name: artboardName,
+      width: Math.round(width),
+      height: Math.round(height),
+      children,
+      artboardOffsetX,
+      artboardOffsetY,
+      backgroundColor
+    });
+  }
+
+  // ── Extract embedded images ───────────────────────────────
+  const images = [];
+  const imagePathRegex = /^(resources|artwork)\/.*\/images\/(.+)\.(png|jpg|jpeg|gif|webp|svg)$/i;
+
+  for (const [filePath, fileBytes] of Object.entries(files)) {
+    const match = filePath.match(imagePathRegex);
+    if (match) {
+      // The image ID is the filename without extension
+      const imageId = match[2];
+      images.push({ id: imageId, bytes: fileBytes });
+    }
+  }
+
+  // Also look for images in the root resources/images/ path
+  for (const [filePath, fileBytes] of Object.entries(files)) {
+    if (filePath.startsWith('resources/') && /\.(png|jpg|jpeg|gif|webp)$/i.test(filePath)) {
+      const parts = filePath.split('/');
+      const filename = parts[parts.length - 1];
+      const imageId = filename.replace(/\.(png|jpg|jpeg|gif|webp)$/i, '');
+      // Avoid duplicates
+      if (!images.find(img => img.id === imageId)) {
+        images.push({ id: imageId, bytes: fileBytes });
+      }
+    }
+  }
+
+  return {
+    fileName,
+    manifest,
+    artboards,
+    resources,
+    images
+  };
+}
+
+// ============================================================
+// UI Helpers
+// ============================================================
+function addLog(message, type) {
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type || 'info'}`;
+  entry.textContent = message;
+  logEl.appendChild(entry);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function setStatus(message, loading) {
+  statusText.textContent = message;
+  if (loading) {
+    spinner.classList.add('active');
+  } else {
+    spinner.classList.remove('active');
+  }
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+</script>
+</body>
+</html>

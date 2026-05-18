@@ -1,0 +1,13 @@
+{
+  "name": "XD to Figma Converter",
+  "id": "xd-to-figma-converter",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/ui.html",
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": ["none"]
+  },
+  "capabilities": [],
+  "permissions": []
+}

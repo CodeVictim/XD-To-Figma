@@ -1,0 +1,19 @@
+{
+  "name": "XD Rosetta Bridge",
+  "version": "1.0.0",
+  "id": "xd-rosetta-bridge",
+  "host": {
+    "app": "XD",
+    "minVersion": "13.0.0"
+  },
+  "uiEntryPoints": [
+    {
+      "type": "panel",
+      "label": "XD Rosetta Bridge",
+      "main": "main.js"
+    }
+  ],
+  "network": {
+    "domains": ["http://127.0.0.1:7654"]
+  }
+}
